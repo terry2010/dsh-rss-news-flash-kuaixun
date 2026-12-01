@@ -567,7 +567,7 @@ async function kxApi(path, opts) {
 }
 
 // ---- tag 式关键字编辑 ----
-// 词存服务端 alerts.json（/dsh-rss-news-flash-kuaixun/api/alerts）——命中匹配发生在
+// 词存服务端 alerts.json（/api/rss-news-kuaixun/alerts）——命中匹配发生在
 // 插件进程的抓取 handler 里，localStorage 页面够不到，必须走 API。
 // alertLoaded=false 时不回传 keywords——GET 失败不覆盖服务端词表。
 let alertTags = [], alertLoaded = false

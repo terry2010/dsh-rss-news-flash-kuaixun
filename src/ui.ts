@@ -1,6 +1,6 @@
 /**
  * 快讯视图挂载：静态 ticker 页 /dsh-rss-news-flash-kuaixun/。
- * 数据走主插件 /dsh-rss-news-daily/api/items（category=快讯）——本包不另起 JSON API。
+ * 条目读本插件独立库 /api/rss-news-kuaixun/items（认证 conn 面）。
  * 与主插件/browser-fetch 同一套 webServer 路由惯例（kind + sameSite 防护）。
  */
 
