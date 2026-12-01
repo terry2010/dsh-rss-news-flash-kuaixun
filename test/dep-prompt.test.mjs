@@ -142,3 +142,36 @@ test('depStatus：缺席但在宽限内→pending=true，客户端不弹', () =>
   assert.equal(s.pending, true)
   rmSync(d, { recursive: true, force: true })
 })
+
+test('路由：持续缺席宽限——升级包交换窗口内缺席报 pending，超时/回归口径正确', async () => {
+  const d = tmp()
+  markSeenMain(d) // 见过主插件 → 缺席按 removal 语义
+  const ctx = { rndSources: {} }
+  const ws = fakeWs()
+  mountDepRoutes(ws, ctx, log, d, { bootGraceMs: 0, absenceGraceMs: 60 })
+  ctx.rndSources = undefined // 主插件消失（dsmarket 升级包交换）
+
+  const r1 = fakeRes()
+  await ws.routes.get(`${DEP_BASE}/api/dep`)({}, r1)
+  const s1 = JSON.parse(r1.body)
+  assert.equal(s1.mainPresent, false)
+  assert.equal(s1.pending, true) // 缺席 <60ms 宽限 → pending，客户端不弹
+
+  await new Promise((r) => setTimeout(r, 80))
+  const r2 = fakeRes()
+  await ws.routes.get(`${DEP_BASE}/api/dep`)({}, r2)
+  const s2 = JSON.parse(r2.body)
+  assert.equal(s2.pending, false) // 超宽限 → removal 告警放行
+  assert.equal(s2.kind, 'removal')
+
+  ctx.rndSources = {} // 主插件回归（包交换完成）
+  const r3 = fakeRes()
+  await ws.routes.get(`${DEP_BASE}/api/dep`)({}, r3)
+  assert.equal(JSON.parse(r3.body).mainPresent, true)
+
+  ctx.rndSources = undefined // 再次缺席 → 宽限钟重新起计
+  const r4 = fakeRes()
+  await ws.routes.get(`${DEP_BASE}/api/dep`)({}, r4)
+  assert.equal(JSON.parse(r4.body).pending, true)
+  rmSync(d, { recursive: true, force: true })
+})
