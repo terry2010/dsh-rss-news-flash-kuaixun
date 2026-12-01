@@ -19,7 +19,7 @@
 
 import { readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
-import { createFetcher, type MethodCtx, type MethodHandler, type RawItem, type SourceDef } from 'dsh-rss-news-daily'
+import type { MethodCtx, MethodHandler, RawItem, SourceDef } from 'dsh-rss-news-daily'
 
 import { KxDb, resolveDataDir } from './db.js'
 import { mountUi, type WebServerLike } from './ui.js'
@@ -72,13 +72,21 @@ export function apply(ctx: Context) {
     log.warn('rss-news-flash-kuaixun 依赖主插件 dsh-rss-news-daily（rndSources 服务）：请先安装主插件；装上后本插件自动激活，无需重装')
   }
   // inject 声明挂在回调的子 ctx 上——bootstrap 必须用 c 才能访问 rndSources
-  ctx.inject(['rndSources'], (c) => bootstrap(c, log))
+  ctx.inject(['rndSources'], (c) => { void bootstrap(c, log) })
 }
 
-function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
+async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
   markSeenMain()
   if (ctx.rndSources.apiVersion < 1) {
     log.warn('rndSources apiVersion < 1; kuaixun inert (upgrade dsh-rss-news-daily)')
+    return
+  }
+  // 运行时值必须动态加载：顶层静态 import 会让主插件升级窗口（包已删未装）里
+  // 本插件模块本身加载失败，宿主升级校验因此报错中止（2026-12-01 实锤事故）。
+  // type-only import 被 tsc 擦除不构成运行时依赖；到这里 rndSources 服务已在场。
+  const daily = await import('dsh-rss-news-daily').catch(() => undefined)
+  if (!daily) {
+    log.warn('dsh-rss-news-daily 包文件暂缺（升级中？）——kuaixun 保持惰性，主插件恢复后自动激活')
     return
   }
   let bf: BrowserFetchLike | undefined
@@ -114,7 +122,7 @@ function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
     log,
   })
   // 主插件策略 fetcher（SSRF/超时/大小限制）；proxy 沿用主插件缺省（伴随插件拿不到 prefs）
-  const fetcher = createFetcher({ timeoutMs: 12_000, retries: 1 })
+  const fetcher = daily.createFetcher({ timeoutMs: 12_000, retries: 1 })
 
   const handlers = new Map<string, MethodHandler>([
     ['rss-news-flash-kuaixun:cls-telegraph', cls(get)],
