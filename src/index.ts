@@ -23,6 +23,7 @@ import type { MethodCtx, MethodHandler, RawItem, SourceDef } from 'dsh-rss-news-
 
 import { KxDb, resolveDataDir } from './db.js'
 import { mountUi, type WebServerLike } from './ui.js'
+import { fakeWsCapture, mountCapturedStatic, mountCapturedConn, type ConnectionLike } from './conn-api.js'
 import { createAlerter, openAlertStore, type AlertItem } from './alerts.js'
 import { briefDef, briefItems } from './brief.js'
 import { hasService, markSeenMain, mountDepRoutes } from './dep-prompt.js'
@@ -66,7 +67,16 @@ export function apply(ctx: Context) {
   // 依赖提示路由无条件挂——webServer 是宿主服务，与 rndSources 无关；
   // 客户端 modal 按 GET /api/dep 的 mainPresent/kind/prompted 自行决策。
   ctx.inject(['webServer'], (c) => {
-    mountDepRoutes((c as unknown as { webServer: Parameters<typeof mountDepRoutes>[0] }).webServer, ctx, log, resolveDataDir())
+    const { ws: fake, captured } = fakeWsCapture()
+    mountDepRoutes(fake as never, ctx, log, resolveDataDir())
+    c.effect(() => mountCapturedStatic((c as unknown as { webServer: WebServerLike }).webServer, captured))
+  })
+  ctx.inject(['connection'], (c) => {
+    const conn = (c as unknown as { connection?: ConnectionLike }).connection
+    if (!conn) return
+    const { ws: fake, captured } = fakeWsCapture()
+    mountDepRoutes(fake as never, ctx, log, resolveDataDir())
+    c.effect(() => mountCapturedConn(conn, captured))
   })
   if (!hasService(ctx, 'rndSources')) {
     log.warn('rss-news-flash-kuaixun 依赖主插件 dsh-rss-news-daily（rndSources 服务）：请先安装主插件；装上后本插件自动激活，无需重装')
@@ -214,9 +224,16 @@ async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
     log.warn('rndSources apiVersion < 2: 快讯快报未注册（升级 dsh-rss-news-daily）')
   }
   ctx.inject(['webServer'], (c) => {
-    const dispose = mountUi((c as unknown as { webServer: WebServerLike }).webServer, log, alerts, db,
-      () => hasService(ctx, 'browserFetch'))
-    c.effect(() => dispose)
+    const { ws: fake, captured } = fakeWsCapture()
+    mountUi(fake as never, log, alerts, db, () => hasService(ctx, 'browserFetch'))
+    c.effect(() => mountCapturedStatic((c as unknown as { webServer: WebServerLike }).webServer, captured))
+  })
+  ctx.inject(['connection'], (c) => {
+    const conn = (c as unknown as { connection?: ConnectionLike }).connection
+    if (!conn) return
+    const { ws: fake, captured } = fakeWsCapture()
+    mountUi(fake as never, log, alerts, db, () => hasService(ctx, 'browserFetch'))
+    c.effect(() => mountCapturedConn(conn, captured))
   })
   ctx.effect(() => () => {
     clearInterval(timer)
