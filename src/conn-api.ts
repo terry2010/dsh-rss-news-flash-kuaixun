@@ -94,17 +94,23 @@ function legacyRes(): { res: LegacyRes; response: () => Response } {
 const jsonErr = (status: number, error: string) =>
   new Response(JSON.stringify({ ok: false, error }), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
 
+/** dep/dismiss 写操作 POST-only；alerts 读写混合；其余只读 GET。 */
+const POST_ONLY = new Set(['/dep/dismiss'])
+const MIXED = new Set(['/alerts'])
+
 /** /api 捕获路由翻译命名空间后注册为认证 conn exact 路由。 */
 export function mountCapturedConn(conn: ConnectionLike, captured: CapturedRoute[]): () => void {
   const offs: Array<() => void | Promise<void>> = []
   for (const r of captured) {
     if (!r.path.startsWith(OLD_BASE)) continue
     const path = NS + r.path.slice(OLD_BASE.length)
+    const methods: readonly ('GET' | 'POST')[] = POST_ONLY.has(path.slice(NS.length)) ? ['POST'] : MIXED.has(path.slice(NS.length)) ? ['GET', 'POST'] : ['GET']
     offs.push(conn.fetch.register({
       path,
-      methods: ['GET', 'POST'],
+      methods,
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!methods.includes(request.method as 'GET' | 'POST')) return jsonErr(405, `unsupported ${request.method}`)
         // 补充防线：显式 cross-site/same-site 拒绝（宿主认证是第一道）
         const sfs = (request.headers.get('sec-fetch-site') || '').toLowerCase()
         if (sfs === 'cross-site' || sfs === 'same-site') return jsonErr(403, 'forbidden')
