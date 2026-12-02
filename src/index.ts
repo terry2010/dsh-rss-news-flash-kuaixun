@@ -83,7 +83,7 @@ export function apply(ctx: Context) {
     log.warn('rss-news-flash-kuaixun 依赖主插件 dsh-rss-news-daily（rndSources 服务）：请先安装主插件；装上后本插件自动激活，无需重装')
   }
   // inject 声明挂在回调的子 ctx 上——bootstrap 必须用 c 才能访问 rndSources
-  ctx.inject(['rndSources'], (c) => { void bootstrap(c, log) })
+  ctx.inject(['rndSources'], (c) => { void bootstrap(c, log).catch((e) => log.warn(`bootstrap failed (plugin inert, host unaffected): ${(e as Error).message}`)) })
 }
 
 async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
