@@ -223,7 +223,7 @@ async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
   for (const p of [name, 'news-kuaixun']) {
     void ctx.rndSources.removeSources(p).then((n) => {
       if (n) log.info(`cleaned ${n} legacy source(s) + items from main store (provider=${p})`)
-    })
+    }).catch((e) => log.warn(`legacy cleanup failed for ${p}: ${(e as Error).message}`))
   }
 
   void poll()
