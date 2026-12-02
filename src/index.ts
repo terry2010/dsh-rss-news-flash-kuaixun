@@ -105,6 +105,8 @@ async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
     bf = (c as unknown as { browserFetch: BrowserFetchLike }).browserFetch
     bf.declareDomains(name, DOMAINS)
     log.info('browserFetch attached: node-first with browser fallback enabled')
+    // 依赖禁用/卸载时 cordis dispose 本回调上下文——置空引用（同 zhuikan）：死服务不再被调
+    c.effect(() => () => { bf = undefined; log.info('browserFetch detached: pure node transport') }, 'kuaixun: bf detach')
   })
   const get = () => bf
 
