@@ -131,6 +131,8 @@ export interface Alerter {
 export function createAlerter(opts: {
   store: AlertStore
   notify: (title: string, body: string, path?: string) => void
+  /** 告警发射回调（落 alerts-fire.jsonl 用） */
+  fired?: (body: string) => void
   /** 多源检测：返回其它源里报道同一事件的源显示名列表（无则空数组）。 */
   findMulti?: (it: AlertItem) => string[]
   log?: { warn(msg: string): void; info?(msg: string): void }
@@ -160,8 +162,10 @@ export function createAlerter(opts: {
       const kws = [...new Set(kw.flatMap((h) => (h.detail ?? '').split('、')).filter(Boolean))].join('、')
       parts.push(section(`关键字「${kws}」${kw.length} 条：`, kw))
     }
+    const body = parts.join('\n').slice(0, 600)
     try {
-      opts.notify('⚡ 快讯提醒', parts.join('\n').slice(0, 600), '/dsh-rss-news-flash-kuaixun/')
+      opts.notify('⚡ 快讯提醒', body, '/dsh-rss-news-flash-kuaixun/')
+      opts.fired?.(body)
     } catch (e) {
       opts.log?.warn?.(`alert notify failed: ${(e as Error).message}`)
     }

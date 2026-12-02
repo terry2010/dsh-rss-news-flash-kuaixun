@@ -17,7 +17,8 @@
  * node fetch 失败的请求自动回落专用 Chrome 页面内 fetch；未装则纯 node。
  */
 
-import { readFileSync } from 'node:fs'
+import { appendFileSync, statSync, writeFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { MethodCtx, MethodHandler, RawItem, SourceDef } from 'dsh-rss-news-daily'
 
@@ -125,11 +126,24 @@ async function bootstrap(ctx: Context, log: ReturnType<Context['logger']>) {
     }
     return out
   }
+  // 告警发射台账：每条一行 jsonl——用户/诊断可查「到底发没发、发的什么」（保留最近 200 条）
+  const fireLogFile = join(resolveDataDir(), 'alerts-fire.jsonl')
+  const recordFire = (body: string) => {
+    try {
+      appendFileSync(fireLogFile, JSON.stringify({ at: new Date().toISOString(), body }) + '\n')
+      const st = statSync(fireLogFile)
+      if (st.size > 64 * 1024) {
+        const lines = readFileSync(fireLogFile, 'utf8').split('\n').filter(Boolean).slice(-200)
+        writeFileSync(fireLogFile, lines.join('\n') + '\n')
+      }
+    } catch { /* 台账失败不影响告警 */ }
+  }
   const alerter = createAlerter({
     store: alerts,
     notify: (t, b, p) => ctx.rndSources.notify(t, b, p),
     findMulti,
     log,
+    fired: recordFire,
   })
   // 主插件策略 fetcher（SSRF/超时/大小限制）；proxy 沿用主插件缺省（伴随插件拿不到 prefs）
   const fetcher = daily.createFetcher({ timeoutMs: 12_000, retries: 1 })
